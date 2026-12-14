@@ -369,7 +369,7 @@ function handleGirar_(body) {
       sheetPr.getRange(elegido.fila, COL_PRE.stock + 1).setValue(elegido.stock - 1);
       bumpRevision_('premios');
     }
-    sheetP.appendRow([nuevoId_(), new Date().toISOString(), comoTexto_(nombre), comoTexto_(telefono), elegido.etiqueta, elegido.gana, false, activa.nombre]);
+    agregarFila_(sheetP, [nuevoId_(), new Date().toISOString(), nombre, telefono, elegido.etiqueta, elegido.gana, false, activa.nombre]);
     bumpRevision_('participantes');
     return jsonOut_({ ok: true, premioId: elegido.id, etiqueta: elegido.etiqueta, gano: elegido.gana });
   });
@@ -411,8 +411,8 @@ function handleSaveConfig_(body) {
       else if (typeof def === 'number') v = Math.max(0, Number(v) || 0);
       else v = String(v == null ? '' : v).slice(0, 500);
       if (k === 'sonidoFondo') v = validarSonido_(v);   // música de fondo del juego (única, vale para todas las ruletas)
-      if (fila[k]) sheet.getRange(fila[k], 2).setValue(v);
-      else sheet.appendRow([k, v]);
+      if (fila[k]) escribirFila_(sheet, fila[k], 2, [v]);
+      else agregarFila_(sheet, [k, v]);
     });
     bumpRevision_('config');
   });
@@ -478,11 +478,11 @@ function handleSaveAnuncio_(body, crear) {
     if (crear) {
       var rows = sheet.getDataRange().getValues(), max = 0;
       for (var i = 1; i < rows.length; i++) max = Math.max(max, Number(rows[i][COL_ANU.orden]) || 0);
-      sheet.appendRow(datos(nuevoId_(), max + 1));
+      agregarFila_(sheet, datos(nuevoId_(), max + 1));
     } else {
       var f = filaPorId_(sheet, COL_ANU.id, body.id);
       if (!f) throw new Error('El anuncio ya no existe.');
-      sheet.getRange(f.indice, 1, 1, 13).setValues([datos(f.valores[COL_ANU.id], f.valores[COL_ANU.orden])]);
+      escribirFila_(sheet, f.indice, 1, datos(String(f.valores[COL_ANU.id]), Number(f.valores[COL_ANU.orden]) || 0));
     }
     bumpRevision_('anuncios');
     return jsonOut_({ ok: true });
@@ -583,11 +583,11 @@ function handleSavePremio_(body, crear) {
     var datos = function (id, rid) {
       return [id, etiqueta, String(body.color || '#3b82f6').slice(0, 9), peso, stock, body.gana !== false, body.activo !== false, rid, sonido];
     };
-    if (crear) sheet.appendRow(datos(nuevoId_(), ruletaId));
+    if (crear) agregarFila_(sheet, datos(nuevoId_(), ruletaId));
     else {
       var f = filaPorId_(sheet, COL_PRE.id, body.id);
       if (!f) throw new Error('El premio ya no existe.');
-      sheet.getRange(f.indice, 1, 1, 9).setValues([datos(f.valores[COL_PRE.id], String(f.valores[COL_PRE.ruletaId] || '').trim())]);
+      escribirFila_(sheet, f.indice, 1, datos(String(f.valores[COL_PRE.id]), String(f.valores[COL_PRE.ruletaId] || '').trim()));
     }
     bumpRevision_('premios');
     return jsonOut_({ ok: true });
@@ -647,7 +647,7 @@ function asegurarRuletas_() {
   }
   if (!primeraId) {
     primeraId = nuevoId_();
-    hoja.appendRow([primeraId, 'Ruleta principal', true]);
+    agregarFila_(hoja, [primeraId, 'Ruleta principal', true]);
     activaId = primeraId;
   } else if (!activaId) {
     hoja.getRange(primeraFila, COL_RUL.activa + 1).setValue(true);
@@ -657,11 +657,10 @@ function asegurarRuletas_() {
   // Premios sin ruleta (hoja anterior a las ruletas, o cargados a mano) pasan a la ruleta activa.
   var n = pre.getLastRow() - 1;
   if (n > 0) {
-    var rng = pre.getRange(2, 1, n, COL_PRE.ruletaId + 1), vals = rng.getValues(), cambio = false;
-    vals.forEach(function (f) {
-      if (String(f[COL_PRE.id]).trim() && !String(f[COL_PRE.ruletaId]).trim()) { f[COL_PRE.ruletaId] = activaId; cambio = true; }
+    var vals = pre.getRange(2, 1, n, COL_PRE.ruletaId + 1).getValues();
+    vals.forEach(function (f, k) {
+      if (String(f[COL_PRE.id]).trim() && !String(f[COL_PRE.ruletaId]).trim()) escribirFila_(pre, k + 2, COL_PRE.ruletaId + 1, [String(activaId)]);
     });
-    if (cambio) rng.setValues(vals);
   }
   RULETAS_OK_ = true;
 }
@@ -724,14 +723,14 @@ function handleCreateRuleta_(body) {
   return conLock_(function () {
     var id = nuevoId_();
     var origenR = copiarDe ? ruletaPorId_(lista, copiarDe) : null;
-    getSheet_(SHEET_RULETAS).appendRow([id, nombre, false, origenR ? origenR.fondo : '', origenR ? origenR.sonidoFondo : '', origenR ? origenR.sonidoGana : '', origenR ? origenR.sonidoPierde : '']);
+    agregarFila_(getSheet_(SHEET_RULETAS), [id, nombre, false, origenR ? origenR.fondo : '', origenR ? origenR.sonidoFondo : '', origenR ? origenR.sonidoGana : '', origenR ? origenR.sonidoPierde : '']);
     if (copiarDe) {
       var filas = leerPremios_(copiarDe).map(function (p) {
         return [nuevoId_(), p.etiqueta, p.color, p.peso, p.stock, p.gana, p.activo, id, p.sonido];
       });
       if (filas.length) {
         var pre = getSheet_(SHEET_PREMIOS);
-        pre.getRange(pre.getLastRow() + 1, 1, filas.length, 9).setValues(filas);
+        filas.forEach(function (fila) { agregarFila_(pre, fila); });
         bumpRevision_('premios');
       }
     }
@@ -749,7 +748,7 @@ function handleUpdateRuleta_(body) {
   return conLock_(function () {
     var hoja = getSheet_(SHEET_RULETAS);
     var f = filaPorId_(hoja, COL_RUL.id, r.id);
-    hoja.getRange(f.indice, COL_RUL.nombre + 1).setValue(nombre);
+    escribirFila_(hoja, f.indice, COL_RUL.nombre + 1, [nombre]);
     bumpRevision_('ruletas');
     return jsonOut_({ ok: true });
   });
@@ -838,7 +837,7 @@ function handleAjustesRuleta_(body) {
   return conLock_(function () {
     var hoja = getSheet_(SHEET_RULETAS);
     var f = filaPorId_(hoja, COL_RUL.id, r.id);
-    hoja.getRange(f.indice, COL_RUL.fondo + 1, 1, 4).setValues([valores]);
+    escribirFila_(hoja, f.indice, COL_RUL.fondo + 1, valores);
     bumpRevision_('ruletas');
     bumpRevision_('premios');   // el totem detecta el cambio con esta revisión
     return jsonOut_({ ok: true });
@@ -953,7 +952,7 @@ function handleCreateUsuario_(body) {
   var sheet = getSheet_(SHEET_USUARIOS);
   if (usuarioPorNombre_(sheet, nombre)) throw new Error('Ya existe un usuario con ese nombre.');
   return conLock_(function () {
-    sheet.appendRow([nombre, password, normalizarRol_(body.rol), body.activo !== false, String(body.nombre || '').trim().slice(0, 80)]);
+    agregarFila_(sheet, [nombre, password, normalizarRol_(body.rol), body.activo !== false, String(body.nombre || '').trim().slice(0, 80)]);
     bumpRevision_('usuarios');
     return jsonOut_({ ok: true });
   });
@@ -973,11 +972,11 @@ function handleUpdateUsuario_(body) {
   var seRenombra = !!nuevoNombre && nuevoNombre !== objetivo.toUpperCase();
   if (seRenombra && usuarioPorNombre_(sheet, nuevoNombre)) throw new Error('Ya existe un usuario con ese nombre.');
   return conLock_(function () {
-    if (seRenombra) sheet.getRange(f.indice, COL_USR.usuario + 1).setValue(nuevoNombre);
+    if (seRenombra) escribirFila_(sheet, f.indice, COL_USR.usuario + 1, [nuevoNombre]);
     sheet.getRange(f.indice, COL_USR.rol + 1).setValue(rol);
     sheet.getRange(f.indice, COL_USR.activo + 1).setValue(activo);
-    sheet.getRange(f.indice, COL_USR.nombre + 1).setValue(String(body.nombre || '').trim().slice(0, 80));
-    if (body.nuevaPassword) sheet.getRange(f.indice, COL_USR.password + 1).setValue(String(body.nuevaPassword));
+    escribirFila_(sheet, f.indice, COL_USR.nombre + 1, [String(body.nombre || '').trim().slice(0, 80)]);
+    if (body.nuevaPassword) escribirFila_(sheet, f.indice, COL_USR.password + 1, [String(body.nuevaPassword)]);
     bumpRevision_('usuarios');
     return jsonOut_({ ok: true, usuario: seRenombra ? nuevoNombre : objetivo.toUpperCase() });
   });
@@ -1008,7 +1007,7 @@ function handleCambiarMiPassword_(body) {
   var f = usuarioPorNombre_(sheet, user.usuario);
   if (!f) throw new Error('El usuario ya no existe.');
   return conLock_(function () {
-    sheet.getRange(f.indice, COL_USR.password + 1).setValue(nueva);
+    escribirFila_(sheet, f.indice, COL_USR.password + 1, [String(nueva)]);
     invalidarAuth_();
     return jsonOut_({ ok: true });
   });
@@ -1084,7 +1083,7 @@ function instalar() {
   var usuarios = ss.getSheetByName(SHEET_USUARIOS);
   if (contarAdminsActivos_(usuarios) === 0) {
     var password = Utilities.getUuid().replace(/-/g, '').slice(0, 10);
-    usuarios.appendRow(['ADMIN', password, 'admin', true, 'Administrador']);
+    agregarFila_(usuarios, ['ADMIN', password, 'admin', true, 'Administrador']);
     mensaje += 'Admin inicial: usuario ADMIN, contraseña ' + password + ' (también en la pestaña Usuarios; cámbiala al entrar). ';
   }
 
@@ -1136,9 +1135,20 @@ function borrarFila_(sheet, fila) {
 /** Id corto con una letra delante: sin ella, Sheets convierte en número los ids como «12345678» o «857e4800» (8,57E+50). */
 function nuevoId_() { return 'x' + Utilities.getUuid().slice(0, 8); }
 
-/** Texto escrito por el público: el apóstrofo hace que Sheets lo guarde tal cual (conserva el 0 inicial del teléfono
-    y no ejecuta como fórmula algo que empiece con «=»). No se ve en la celda ni se devuelve al leer. */
-function comoTexto_(v) { return v ? "'" + v : ''; }
+/**
+ * Toda escritura de datos pasa por aquí: las celdas con texto se ponen en formato de texto antes de escribir, para que
+ * Sheets no convierta «0981…» en número, «10%» en 0,1, «1/2» en fecha ni «857e4800» en 8,57E+50.
+ * Los números y casillas se guardan como siempre. Algo que empiece con «=» nunca se ejecuta como fórmula.
+ */
+function escribirFila_(sheet, fila, columna, valores) {
+  var faltan = fila - sheet.getMaxRows();
+  if (faltan > 0) sheet.insertRowsAfter(sheet.getMaxRows(), faltan);
+  var rango = sheet.getRange(fila, columna, 1, valores.length);
+  rango.setNumberFormats([valores.map(function (v) { return typeof v === 'string' ? '@' : 'General'; })]);
+  rango.setValues([valores.map(function (v) { return typeof v === 'string' && v.charAt(0) === '=' ? "'" + v : v; })]);
+}
+
+function agregarFila_(sheet, valores) { escribirFila_(sheet, sheet.getLastRow() + 1, 1, valores); }
 
 function filaPorId_(sheet, col, id) {
   var buscado = String(id || '').trim();
