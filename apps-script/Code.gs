@@ -333,7 +333,8 @@ function handleGirar_(body) {
       var filas = sheetP.getDataRange().getValues();
       var usados = 0;
       for (var i = 1; i < filas.length; i++) {
-        if (String(filas[i][COL_PAR.telefono]).replace(/\D/g, '') === digitos) usados++;
+        // Sin ceros iniciales: las filas antiguas pueden haber perdido el 0 al guardarse como número.
+        if (String(filas[i][COL_PAR.telefono]).replace(/\D/g, '').replace(/^0+/, '') === digitos.replace(/^0+/, '')) usados++;
       }
       if (usados >= cfg.maxSpins) throw new Error('Este número ya participó. ¡Gracias!');
     }
@@ -368,7 +369,7 @@ function handleGirar_(body) {
       sheetPr.getRange(elegido.fila, COL_PRE.stock + 1).setValue(elegido.stock - 1);
       bumpRevision_('premios');
     }
-    sheetP.appendRow([Utilities.getUuid().slice(0, 8), new Date().toISOString(), nombre, telefono, elegido.etiqueta, elegido.gana, false, activa.nombre]);
+    sheetP.appendRow([nuevoId_(), new Date().toISOString(), comoTexto_(nombre), comoTexto_(telefono), elegido.etiqueta, elegido.gana, false, activa.nombre]);
     bumpRevision_('participantes');
     return jsonOut_({ ok: true, premioId: elegido.id, etiqueta: elegido.etiqueta, gano: elegido.gana });
   });
@@ -477,7 +478,7 @@ function handleSaveAnuncio_(body, crear) {
     if (crear) {
       var rows = sheet.getDataRange().getValues(), max = 0;
       for (var i = 1; i < rows.length; i++) max = Math.max(max, Number(rows[i][COL_ANU.orden]) || 0);
-      sheet.appendRow(datos(Utilities.getUuid().slice(0, 8), max + 1));
+      sheet.appendRow(datos(nuevoId_(), max + 1));
     } else {
       var f = filaPorId_(sheet, COL_ANU.id, body.id);
       if (!f) throw new Error('El anuncio ya no existe.');
@@ -582,7 +583,7 @@ function handleSavePremio_(body, crear) {
     var datos = function (id, rid) {
       return [id, etiqueta, String(body.color || '#3b82f6').slice(0, 9), peso, stock, body.gana !== false, body.activo !== false, rid, sonido];
     };
-    if (crear) sheet.appendRow(datos(Utilities.getUuid().slice(0, 8), ruletaId));
+    if (crear) sheet.appendRow(datos(nuevoId_(), ruletaId));
     else {
       var f = filaPorId_(sheet, COL_PRE.id, body.id);
       if (!f) throw new Error('El premio ya no existe.');
@@ -645,7 +646,7 @@ function asegurarRuletas_() {
     if (!activaId && esActivo_(rows[i][COL_RUL.activa])) activaId = id;
   }
   if (!primeraId) {
-    primeraId = Utilities.getUuid().slice(0, 8);
+    primeraId = nuevoId_();
     hoja.appendRow([primeraId, 'Ruleta principal', true]);
     activaId = primeraId;
   } else if (!activaId) {
@@ -721,12 +722,12 @@ function handleCreateRuleta_(body) {
   var copiarDe = String(body.copiarDe || '').trim();
   if (copiarDe && !ruletaPorId_(lista, copiarDe)) throw new Error('La ruleta a copiar ya no existe.');
   return conLock_(function () {
-    var id = Utilities.getUuid().slice(0, 8);
+    var id = nuevoId_();
     var origenR = copiarDe ? ruletaPorId_(lista, copiarDe) : null;
     getSheet_(SHEET_RULETAS).appendRow([id, nombre, false, origenR ? origenR.fondo : '', origenR ? origenR.sonidoFondo : '', origenR ? origenR.sonidoGana : '', origenR ? origenR.sonidoPierde : '']);
     if (copiarDe) {
       var filas = leerPremios_(copiarDe).map(function (p) {
-        return [Utilities.getUuid().slice(0, 8), p.etiqueta, p.color, p.peso, p.stock, p.gana, p.activo, id, p.sonido];
+        return [nuevoId_(), p.etiqueta, p.color, p.peso, p.stock, p.gana, p.activo, id, p.sonido];
       });
       if (filas.length) {
         var pre = getSheet_(SHEET_PREMIOS);
@@ -1132,6 +1133,13 @@ function borrarFila_(sheet, fila) {
 }
 
 /** { indice (1-based), valores } de la fila cuya columna `col` vale `id`, o null. */
+/** Id corto con una letra delante: sin ella, Sheets convierte en número los ids como «12345678» o «857e4800» (8,57E+50). */
+function nuevoId_() { return 'x' + Utilities.getUuid().slice(0, 8); }
+
+/** Texto escrito por el público: el apóstrofo hace que Sheets lo guarde tal cual (conserva el 0 inicial del teléfono
+    y no ejecuta como fórmula algo que empiece con «=»). No se ve en la celda ni se devuelve al leer. */
+function comoTexto_(v) { return v ? "'" + v : ''; }
+
 function filaPorId_(sheet, col, id) {
   var buscado = String(id || '').trim();
   if (!buscado) return null;
