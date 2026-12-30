@@ -98,7 +98,10 @@
         return api(accion, { id: id }, 240000).then(function (j) {
           var bin = atob(j.base64), u8 = new Uint8Array(bin.length);
           for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-          var b = new Blob([u8], { type: j.mime || (tipo === 'audio' ? 'audio/mpeg' : 'video/mp4') });
+          var mt = String(j.mime || '').toLowerCase();
+          // Drive entrega los .mov como video/quicktime y algunos navegadores no lo aceptan: se declaran como mp4 (mismo contenedor).
+          if (tipo === 'video' && (!mt || mt === 'video/quicktime' || mt === 'application/octet-stream')) mt = 'video/mp4';
+          var b = new Blob([u8], { type: mt || 'audio/mpeg' });
           if (window.caches) caches.open(VCACHE).then(function (c) { return c.put(k, new Response(b, { headers: { 'Content-Type': b.type } })); }).catch(function () {});
           return b;
         });
@@ -172,7 +175,11 @@
       el.innerHTML = '<video playsinline' + (did ? '' : ' src="' + esc(a.src) + '"') + '></video>';
       var v = el.querySelector('video'); v.onended = function () { nextAd(); };
       v.onerror = function () { if (did) reproductorDrive(el, did, a); else nextAd(); };
-      if (did) videoURL(did).then(function (u) { v.src = u; arrancar(v); }).catch(function () { reproductorDrive(el, did, a); });
+      if (did) videoURL(did).then(function (u) { v.src = u; arrancar(v); }).catch(function () {
+        // Pesa demasiado para el Apps Script (o falló la descarga): se intenta el enlace directo de Drive, que arranca solo
+        // si el archivo está compartido con «cualquier persona con el enlace»; si no, el reproductor incrustado.
+        v.src = 'https://drive.usercontent.google.com/download?id=' + did + '&export=download'; arrancar(v);
+      });
       else arrancar(v);
     } else {
       el.style.background = 'linear-gradient(160deg,' + a.color + ',#000 140%)';
