@@ -175,11 +175,7 @@
       el.innerHTML = '<video playsinline' + (did ? '' : ' src="' + esc(a.src) + '"') + '></video>';
       var v = el.querySelector('video'); v.onended = function () { nextAd(); };
       v.onerror = function () { if (did) reproductorDrive(el, did, a); else nextAd(); };
-      if (did) videoURL(did).then(function (u) { v.src = u; arrancar(v); }).catch(function () {
-        // Pesa demasiado para el Apps Script (o falló la descarga): se intenta el enlace directo de Drive, que arranca solo
-        // si el archivo está compartido con «cualquier persona con el enlace»; si no, el reproductor incrustado.
-        v.src = 'https://drive.usercontent.google.com/download?id=' + did + '&export=download'; arrancar(v);
-      });
+      if (did) videoURL(did).then(function (u) { v.src = u; arrancar(v); }).catch(function () { reproductorDrive(el, did, a); });
       else arrancar(v);
     } else {
       el.style.background = 'linear-gradient(160deg,' + a.color + ',#000 140%)';
