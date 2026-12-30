@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Loader2, Trash2, Upload, X } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, ArrowRight, CheckCircle2, Loader2, Trash2, Upload, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -8,6 +8,7 @@ import { Field, Input, Select } from '@/components/ui/field'
 import { Modal } from '@/components/ui/modal'
 import type { DatosAnuncio } from '@/hooks/useAnuncios'
 import { imagenesDe, subirImagen, unirImagenes } from '@/lib/imagen'
+import { driveIdDe, infoVideo, mb, type InfoVideo } from '@/lib/video'
 import { TIPO_ANUNCIO_LABEL, type Anuncio, type TipoAnuncio } from '@/lib/tipos'
 
 const VACIO: DatosAnuncio = {
@@ -31,12 +32,31 @@ export function AnuncioFormModal({
   const [guardando, setGuardando] = useState(false)
   const [subiendo, setSubiendo] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
+  // Comprobación del video de Drive: peso y acceso, para avisar antes de guardar.
+  type EstadoVideo = { t: 'nada' } | { t: 'cargando' } | { t: 'ok'; i: InfoVideo } | { t: 'grande'; i: InfoVideo } | { t: 'otro'; i: InfoVideo } | { t: 'error'; msg: string }
+  const [video, setVideo] = useState<EstadoVideo>({ t: 'nada' })
 
   useEffect(() => {
     if (!abierto) return
     setD(anuncio ? { ...anuncio, nombre: anuncio.nombre ?? '' } : VACIO)
     setError(null)
   }, [abierto, anuncio])
+
+  useEffect(() => {
+    if (!abierto || d.tipo !== 'video' || !driveIdDe(d.src)) { setVideo({ t: 'nada' }); return }
+    let vigente = true
+    setVideo({ t: 'cargando' })
+    const espera = setTimeout(async () => {
+      const { data, error: err } = await infoVideo(d.src)
+      if (!vigente) return
+      if (err || !data) {
+        setVideo({ t: 'error', msg: err?.includes('Acción desconocida') ? 'No se pudo comprobar el peso: tu Apps Script está desactualizado (pega el Code.gs nuevo y publica una nueva versión).' : (err ?? 'No se pudo comprobar el video.') })
+      } else if (data.bytes > data.limite) setVideo({ t: 'grande', i: data })
+      else if (data.mime && !data.mime.startsWith('video/')) setVideo({ t: 'otro', i: data })
+      else setVideo({ t: 'ok', i: data })
+    }, 600)
+    return () => { vigente = false; clearTimeout(espera) }
+  }, [abierto, d.tipo, d.src])
 
   const set = <K extends keyof DatosAnuncio>(k: K, v: DatosAnuncio[K]) => setD((x) => ({ ...x, [k]: v }))
 
@@ -74,6 +94,7 @@ export function AnuncioFormModal({
     setGuardando(false)
     if (err) return setError(err)
     toast.success(anuncio ? 'Anuncio actualizado.' : 'Anuncio creado.')
+    if (video.t === 'grande') toast.warning(`El video pesa ${mb(video.i.bytes)} y el límite es ${mb(video.i.limite)}: en el totem no arrancará solo. Conviértelo a MP4 más liviano.`, { duration: 12000 })
     onGuardado()
   }
 
@@ -165,6 +186,20 @@ export function AnuncioFormModal({
         {d.tipo === 'video' && (
           <Field label="Video: enlace de Google Drive o URL de un .mp4 *" hint="Con Drive: copia el enlace del archivo (debe ser accesible por la cuenta que publicó el Apps Script). Máximo 20 MB: si pesa más no arranca solo (conviértelo a MP4 H.264, unos 4–5 Mbps para 1080×1920). El totem lo guarda para verlo también sin internet.">
             <Input value={d.src} onChange={(e) => set('src', e.target.value)} placeholder="https://drive.google.com/file/d/…/view" />
+            {video.t !== 'nada' && (
+              <p
+                role={video.t === 'ok' || video.t === 'cargando' ? 'status' : 'alert'}
+                className={`mt-2 flex items-start gap-2 rounded-md border px-3 py-2 text-xs ${
+                  video.t === 'ok' ? 'border-border text-muted-foreground' : video.t === 'cargando' ? 'border-border text-muted-foreground' : 'border-warning/40 bg-warning/10 text-foreground'
+                }`}
+              >
+                {video.t === 'cargando' && <><Loader2 className="mt-0.5 size-3.5 shrink-0 animate-spin" /> Comprobando el video en Drive…</>}
+                {video.t === 'ok' && <><CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-success" /> {video.i.nombre} · {mb(video.i.bytes)}: dentro del límite de {mb(video.i.limite)}.</>}
+                {video.t === 'grande' && <><AlertTriangle className="mt-0.5 size-3.5 shrink-0" /> <span><strong>{video.i.nombre} pesa {mb(video.i.bytes)}</strong> y el límite es {mb(video.i.limite)}. En el totem no arrancará solo (mostrará el reproductor de Drive, que pide tocar play). Conviértelo a MP4 H.264 de unos 4–5 Mbps.</span></>}
+                {video.t === 'otro' && <><AlertTriangle className="mt-0.5 size-3.5 shrink-0" /> <span>Ese archivo no parece un video ({video.i.mime}).</span></>}
+                {video.t === 'error' && <><AlertTriangle className="mt-0.5 size-3.5 shrink-0" /> <span>{video.msg}</span></>}
+              </p>
+            )}
           </Field>
         )}
 

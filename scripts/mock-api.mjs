@@ -34,6 +34,12 @@ function handle(b) {
   const user = usuarios.find((u) => u.usuario.toUpperCase() === String(b.usuario || '').toUpperCase() && u.password === b.password && u.activo)
   const auth = () => { if (!user) throw Object.assign(new Error('Sesión no válida.'), { codigo: 'SESION' }); return user }
   switch (b.action) {
+    case 'infoVideo': {
+      auth()
+      const m = /\/d\/([\w-]{10,})/.exec(String(b.url || '')); if (!m) throw new Error('No es un enlace de Google Drive.')
+      if (m[1].startsWith('NOACCESO')) throw new Error('Drive no encuentra ese archivo, o la cuenta que publicó el Apps Script no tiene acceso a él.')
+      return { bytes: m[1].startsWith('GRANDE') ? 51566804 : 5242880, nombre: m[1].startsWith('GRANDE') ? '04_One Pro PADEL 2.mov' : 'promo.mp4', mime: m[1].startsWith('TEXTO') ? 'text/plain' : 'video/quicktime', limite: 20971520 }
+    }
     case 'seedVideo': videos[b.id] = { mime: b.mime, base64: b.base64 }; return {}
     case 'totemVideo': if (!videos[b.id]) throw new Error('Video inválido.'); return videos[b.id]
     case 'totemRev': return { rev: `${rev.config}.${rev.anuncios}.${rev.premios}` }

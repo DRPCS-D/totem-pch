@@ -106,6 +106,7 @@ function doPost(e) {
       case 'deleteRuleta':      return handleDeleteRuleta_(body);
       case 'activarRuleta':     return handleActivarRuleta_(body);
       case 'ajustesRuleta':     return handleAjustesRuleta_(body);
+      case 'infoVideo':         return handleInfoVideo_(body);
       case 'elegibleRuleta':    return handleElegibleRuleta_(body);
       case 'subirSonido':       return handleSubirSonido_(body);
       case 'listPremios':       return handleListPremios_(body);
@@ -298,6 +299,17 @@ var MAX_VIDEO_BYTES = 20 * 1024 * 1024;
 function driveIdDe_(u) {
   var m = /(?:drive|docs)\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:[^#]*&)?id=)([\w-]{10,})/.exec(String(u || ''));
   return m ? m[1] : null;
+}
+
+/** Peso y acceso de un video de Drive, para avisar en el panel antes de guardar el anuncio (el totem solo recibe hasta MAX_VIDEO_BYTES). */
+function handleInfoVideo_(body) {
+  requireAuth_(body);
+  var id = driveIdDe_(body.url);
+  if (!id) throw new Error('No es un enlace de Google Drive.');
+  var archivo;
+  try { archivo = DriveApp.getFileById(id); }
+  catch (e) { throw new Error('Drive no encuentra ese archivo, o la cuenta que publicó el Apps Script no tiene acceso a él.'); }
+  return jsonOut_({ ok: true, bytes: archivo.getSize(), nombre: archivo.getName(), mime: archivo.getMimeType(), limite: MAX_VIDEO_BYTES });
 }
 
 /**
