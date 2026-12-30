@@ -184,7 +184,7 @@ export function AnuncioFormModal({
         )}
 
         {d.tipo === 'video' && (
-          <Field label="Video: enlace de Google Drive o URL de un .mp4 *" hint="Con Drive: copia el enlace del archivo (debe ser accesible por la cuenta que publicó el Apps Script). Máximo 20 MB: si pesa más no arranca solo (conviértelo a MP4 H.264, unos 4–5 Mbps para 1080×1920). El totem lo guarda para verlo también sin internet.">
+          <Field label="Video: enlace de Google Drive o URL de un .mp4 *" hint="Con Drive: copia el enlace del archivo (debe ser accesible por la cuenta que publicó el Apps Script). Máximo 30 MB: si pesa más no arranca solo (conviértelo a MP4 H.264, unos 4–5 Mbps para 1080×1920). El totem lo guarda para verlo también sin internet.">
             <Input value={d.src} onChange={(e) => set('src', e.target.value)} placeholder="https://drive.google.com/file/d/…/view" />
             {video.t !== 'nada' && (
               <p

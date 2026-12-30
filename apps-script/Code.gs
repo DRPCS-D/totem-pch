@@ -294,7 +294,7 @@ function ruletasElegibles_() {
   return leerRuletas_().filter(function (x) { return (x.activa || x.elegible) && x.premios >= 2; });
 }
 
-var MAX_VIDEO_BYTES = 20 * 1024 * 1024;
+var MAX_VIDEO_BYTES = 30 * 1024 * 1024;
 
 function driveIdDe_(u) {
   var m = /(?:drive|docs)\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:[^#]*&)?id=)([\w-]{10,})/.exec(String(u || ''));
@@ -323,7 +323,7 @@ function handleTotemVideo_(body) {
   var permitido = leerAnuncios_().some(function (a) { return a.tipo === 'video' && a.activo && driveIdDe_(a.src) === id; });
   if (!permitido) throw new Error('Ese video no pertenece a un anuncio activo.');
   var archivo = DriveApp.getFileById(id);
-  if (archivo.getSize() > MAX_VIDEO_BYTES) throw new Error('El video pesa más de 20 MB.');
+  if (archivo.getSize() > MAX_VIDEO_BYTES) throw new Error('El video pesa más de ' + Math.round(MAX_VIDEO_BYTES / 1048576) + ' MB.');
   var blob = archivo.getBlob();
   return jsonOut_({ ok: true, mime: blob.getContentType() || 'video/mp4', base64: Utilities.base64Encode(blob.getBytes()) });
 }
